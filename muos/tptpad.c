@@ -34,7 +34,7 @@
 /* ------------------------------------------------------------------ state */
 
 static int  (*real_poll)(SDL_Event *);
-static Uint16 (*real_getmod)(void);
+static SDL_Keymod (*real_getmod)(void);
 static void (*real_present)(SDL_Renderer *);
 
 static int inited, debug, nocursor;
@@ -571,7 +571,7 @@ static void init(void)
     inited = 1;
 
     real_poll    = (int (*)(SDL_Event *))dlsym(RTLD_NEXT, "SDL_PollEvent");
-    real_getmod  = (Uint16 (*)(void))dlsym(RTLD_NEXT, "SDL_GetModState");
+    real_getmod  = (SDL_Keymod (*)(void))dlsym(RTLD_NEXT, "SDL_GetModState");
     real_present = (void (*)(SDL_Renderer *))dlsym(RTLD_NEXT, "SDL_RenderPresent");
 
     debug    = (s = getenv("TPTPAD_DEBUG"))    && *s == '1';
@@ -618,12 +618,12 @@ int SDL_WaitEvent(SDL_Event *e)
     return SDL_WaitEventTimeout(e, -1);
 }
 
-Uint16 SDL_GetModState(void)
+SDL_Keymod SDL_GetModState(void)
 {
     Uint16 m;
     init();
-    m = real_getmod ? real_getmod() : 0;
-    return (Uint16)(m | curmods());
+    m = real_getmod ? (Uint16)real_getmod() : 0;
+    return (SDL_Keymod)(m | curmods());
 }
 
 /* -------------------------------------------------------- cursor overlay */

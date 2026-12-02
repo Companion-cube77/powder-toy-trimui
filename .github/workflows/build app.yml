@@ -1,0 +1,54 @@
+name: Build Powder Toy for muOS (Trimui Smart Pro)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tpt_ref:
+        description: "Powder Toy branch or tag to build (e.g. master or v99.0.x)"
+        default: "master"
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    # Native arm64 runner (no cross-compiling). Free for public repos.
+    runs-on: ubuntu-24.04-arm
+    # Bookworm glibc (2.36) is older than muOS Andromeda's (2.40), so the binary will start.
+    container: debian:bookworm
+    env:
+      TPT_REF: ${{ inputs.tpt_ref || 'master' }}
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential git ca-certificates pkg-config python3-pip ninja-build zip file \
+            libsdl2-dev libluajit-5.1-dev libfftw3-dev libbz2-dev zlib1g-dev \
+            libcurl4-openssl-dev libjsoncpp-dev libpng-dev
+          pip3 install --break-system-packages meson
+
+      - uses: actions/checkout@v4
+
+      - name: Get Powder Toy source
+        run: git clone --depth 1 --branch "$TPT_REF" https://github.com/The-Powder-Toy/The-Powder-Toy tpt
+
+      - name: Build Powder Toy
+        working-directory: tpt
+        run: |
+          EXTRA=""
+          # Don't let the game offer to self-update (it can't on the device).
+          grep -q "ignore_updates" meson_options.txt && EXTRA="$EXTRA -Dignore_updates=true" || true
+          meson setup build -Dbuildtype=release -Dlua=luajit $EXTRA
+          meson compile -C build
+          file build/powder
+          ldd build/powder
+
+      - name: Package muxapp
+        run: |
+          echo "Repo layout:"; ls -la; ls -laR muos || { echo "ERROR: the muos folder is not at the top level of your repo. Move it there."; exit 1; }
+          bash muos/build-package.sh "$PWD/tpt" "$PWD/out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PowderToy-muOS
+          path: out/PowderToy.muxapp
